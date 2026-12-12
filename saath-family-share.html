@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Saath — Family Share</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#eef4f2; --surface:#ffffff; --surface2:#e3eeea; --ink:#0e201c; --muted:#55706a;
+    --line:#cfded9; --teal:#0b6b5e; --teal-dark:#084f45; --teal-soft:#d9efe9;
+    --red:#d92d20; --red-soft:#fdecea; --amber:#b54708; --amber-soft:#fdf0e0;
+    --shadow:0 10px 30px rgba(11,60,52,.10); --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a1311; --surface:#13201d; --surface2:#1a2b27; --ink:#e8f3f0; --muted:#9db8b1;
+      --line:#274039; --teal:#2fbfA6; --teal:#2fbfa6; --teal-dark:#7fe3cf; --teal-soft:#14332d;
+      --red:#ff6b5e; --red-soft:#3a1713; --amber:#ffb25e; --amber-soft:#38250f;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    line-height:1.5; -webkit-font-smoothing:antialiased;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 18px 56px}
+
+  /* ---------- sticky sharing status bar ---------- */
+  .statusbar{
+    position:sticky;top:0;z-index:60;background:var(--surface);
+    border-bottom:1px solid var(--line);
+  }
+  .statusbar-in{
+    max-width:1080px;margin:0 auto;padding:10px 18px;
+    display:flex;align-items:center;gap:10px;min-height:56px;
+  }
+  .dot{width:12px;height:12px;border-radius:50%;background:#98a8a3;flex:none}
+  .dot.on{background:var(--red);box-shadow:0 0 0 5px var(--red-soft);animation:pulse 1.6s infinite}
+  .dot.linked{background:var(--teal);box-shadow:0 0 0 5px var(--teal-soft)}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+  @media (prefers-reduced-motion:reduce){.dot.on{animation:none}html{scroll-behavior:auto}}
+  #statusText{font-weight:700;font-size:.95rem;flex:1;min-width:0}
+  #statusText small{display:block;font-weight:500;color:var(--muted);font-size:.78rem}
+  .stop-top{
+    display:none;background:var(--red);color:#fff;border:0;border-radius:999px;
+    padding:10px 18px;font-weight:800;min-height:44px;
+  }
+  .stop-top.show{display:block}
+
+  /* ---------- hero ---------- */
+  .hero{padding:34px 0 8px;display:grid;gap:26px}
+  @media(min-width:860px){.hero{grid-template-columns:1.15fr .85fr;align-items:center;padding-top:48px}}
+  .hero h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.08;margin:0 0 14px;letter-spacing:-.02em;font-weight:800}
+  .hero h1 .accent{color:var(--teal)}
+  .hero p.lead{font-size:1.08rem;color:var(--muted);margin:0 0 20px;max-width:34rem}
+  .promise{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+  .promise li{
+    background:var(--surface);border:1px solid var(--line);border-radius:999px;
+    padding:8px 14px;font-size:.85rem;font-weight:600;display:flex;gap:7px;align-items:center;
+  }
+  .promise svg{flex:none}
+
+  /* phone illustration */
+  .phones{display:flex;justify-content:center;align-items:flex-end;gap:0;padding:6px 0 2px}
+  .phone{
+    width:min(42vw,168px);aspect-ratio:9/14.5;background:var(--surface);
+    border:2px solid var(--line);border-radius:26px;padding:12px 10px;
+    box-shadow:var(--shadow);position:relative;flex:none;
+  }
+  .phone.a{transform:rotate(-4deg);z-index:2}
+  .phone.b{transform:rotate(4deg);margin-left:-14px}
+  .phone .notch{width:44px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 12px}
+  .phone .who{font-size:.72rem;font-weight:800;text-align:center;margin-bottom:8px}
+  .phone .screenbox{
+    border-radius:14px;background:var(--teal-soft);height:44%;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    font-size:.68rem;font-weight:700;color:var(--teal-dark);text-align:center;padding:6px;
+  }
+  .phone .mapbox{
+    border-radius:14px;height:44%;position:relative;overflow:hidden;
+    background:
+      linear-gradient(0deg,transparent 49%,var(--line) 49%,var(--line) 51%,transparent 51%),
+      linear-gradient(90deg,transparent 49%,var(--line) 49%,var(--line) 51%,transparent 51%),
+      var(--surface2);
+    background-size:34px 34px;
+  }
+  .pin{position:absolute;width:14px;height:14px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff}
+  .pin.p1{background:var(--teal);left:24%;top:30%}
+  .pin.p2{background:var(--amber);right:22%;bottom:26%}
+  .phone .bar{
+    margin-top:10px;border-radius:99px;padding:6px 8px;text-align:center;
+    font-size:.66rem;font-weight:800;background:var(--red-soft);color:var(--red);
+  }
+  .phone .bar.ok{background:var(--teal-soft);color:var(--teal-dark)}
+  .linkdots{align-self:center;font-size:1.3rem;color:var(--teal);font-weight:800;padding:0 2px;z-index:3}
+
+  /* ---------- cards & forms ---------- */
+  .grid{display:grid;gap:18px;margin-top:26px}
+  @media(min-width:860px){.grid.two{grid-template-columns:1fr 1fr}}
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:22px;box-shadow:var(--shadow);
+  }
+  .card h2{margin:0 0 6px;font-size:1.25rem;letter-spacing:-.01em}
+  .card h3{margin:0 0 6px;font-size:1.05rem}
+  .card p.sub{margin:0 0 16px;color:var(--muted);font-size:.94rem}
+  label.f{display:block;font-weight:700;font-size:.9rem;margin:14px 0 6px}
+  input[type=text],input[type=tel]{
+    width:100%;padding:13px 15px;border:1.5px solid var(--line);border-radius:14px;
+    background:var(--bg);color:var(--ink);min-height:50px;font-size:1rem;
+  }
+  input:focus{outline:3px solid var(--teal-soft);border-color:var(--teal)}
+  input.code{
+    font-size:1.9rem;font-weight:800;letter-spacing:.35em;text-align:center;padding-left:.35em;
+  }
+  .consent{
+    display:flex;gap:12px;align-items:flex-start;background:var(--teal-soft);
+    border-radius:14px;padding:14px;margin-top:16px;cursor:pointer;
+  }
+  .consent input{width:24px;height:24px;flex:none;margin:1px 0 0;accent-color:var(--teal)}
+  .consent span{font-size:.93rem;font-weight:600}
+  .consent small{display:block;font-weight:500;color:var(--muted);margin-top:2px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    border:0;border-radius:14px;padding:14px 20px;font-weight:800;min-height:52px;
+    background:var(--teal);color:#fff;font-size:1rem;width:100%;
+  }
+  .btn:hover{background:var(--teal-dark)}
+  @media (prefers-color-scheme: dark){.btn{color:#06231d}.btn:hover{background:var(--teal)}}
+  .btn.secondary{background:var(--surface2);color:var(--ink)}
+  .btn.danger{background:var(--red);color:#fff}
+  .btn.ghost{background:transparent;color:var(--teal);border:1.5px solid var(--line)}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap}
+  .btn-row .btn{flex:1;width:auto;min-width:140px}
+  .mt{margin-top:16px}
+  .msg{display:none;border-radius:14px;padding:13px 15px;font-size:.92rem;font-weight:600;margin-top:14px}
+  .msg.show{display:block}
+  .msg.err{background:var(--red-soft);color:var(--red)}
+  .msg.info{background:var(--amber-soft);color:var(--amber)}
+  .msg.good{background:var(--teal-soft);color:var(--teal-dark)}
+
+  .codebox{display:none;text-align:center;padding:8px 0 2px}
+  .codebox.show{display:block}
+  .codebox .digits{
+    font-size:clamp(2.6rem,12vw,3.6rem);font-weight:800;letter-spacing:.18em;padding-left:.18em;
+    color:var(--teal-dark);line-height:1.15;
+  }
+  .waiting{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-weight:600;font-size:.93rem;margin:8px 0 4px}
+  .spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+  .steps{display:grid;gap:14px;margin:0;padding:0;list-style:none;counter-reset:st}
+  .steps li{display:flex;gap:14px;align-items:flex-start}
+  .steps .n{
+    counter-increment:st;flex:none;width:34px;height:34px;border-radius:50%;
+    background:var(--teal);color:#fff;font-weight:800;display:grid;place-items:center;
+  }
+  @media (prefers-color-scheme: dark){.steps .n{color:#06231d}}
+  .steps b{display:block}
+  .steps span{color:var(--muted);font-size:.93rem}
+
+  .uses{display:grid;gap:14px}
+  @media(min-width:720px){.uses{grid-template-columns:repeat(3,1fr)}}
+  .use{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .use .ic{width:46px;height:46px;border-radius:14px;background:var(--teal-soft);display:grid;place-items:center;margin-bottom:12px;color:var(--teal-dark)}
+  .use h3{margin:0 0 6px;font-size:1.02rem}
+  .use p{margin:0;color:var(--muted);font-size:.92rem}
+
+  .privacy{margin:0;padding:0;list-style:none;display:grid;gap:11px}
+  .privacy li{display:flex;gap:11px;align-items:flex-start;font-size:.95rem}
+  .privacy svg{flex:none;margin-top:2px;color:var(--teal)}
+  .privacy b{font-weight:700}
+  .privacy span{color:var(--muted)}
+
+  section.block{margin-top:38px}
+  section.block>h2{font-size:1.45rem;margin:0 0 6px;letter-spacing:-.01em}
+  section.block>p{color:var(--muted);margin:0 0 18px;max-width:40rem}
+
+  /* ---------- session ---------- */
+  #sessionView{display:none}
+  #sessionView.show{display:block}
+  #homeView.hide{display:none}
+  .session-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:26px 0 4px}
+  .avatar{
+    width:54px;height:54px;border-radius:50%;background:var(--teal);color:#fff;flex:none;
+    display:grid;place-items:center;font-weight:800;font-size:1.3rem;
+  }
+  @media (prefers-color-scheme: dark){.avatar{color:#06231d}}
+  .session-head h2{margin:0;font-size:1.4rem}
+  .session-head p{margin:0;color:var(--muted);font-size:.92rem}
+  .preview-tag{
+    display:none;background:var(--amber-soft);color:var(--amber);font-weight:800;
+    border-radius:999px;padding:6px 13px;font-size:.82rem;
+  }
+  .preview-tag.show{display:inline-block}
+
+  .share-banner{
+    display:none;background:var(--red);color:#fff;border-radius:16px;
+    padding:15px 18px;margin-top:18px;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  .share-banner.show{display:flex}
+  .share-banner b{flex:1;font-size:1.02rem;min-width:200px}
+  .share-banner button{
+    background:#fff;color:var(--red);border:0;border-radius:999px;
+    padding:11px 22px;font-weight:800;min-height:46px;
+  }
+
+  #map{height:320px;border-radius:16px;border:1px solid var(--line);z-index:1;background:var(--surface2)}
+  @media(min-width:860px){#map{height:380px}}
+  .loc-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  @media(min-width:640px){.loc-meta{grid-template-columns:repeat(3,1fr)}}
+  .stat{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .stat small{display:block;color:var(--muted);font-weight:600;font-size:.76rem;text-transform:uppercase;letter-spacing:.04em}
+  .stat b{font-size:1.02rem}
+  .toggle-btn[aria-pressed="true"]{background:var(--red);color:#fff}
+  .marker-dot{
+    width:30px;height:30px;border-radius:50%;border:3px solid #fff;color:#fff;
+    display:grid;place-items:center;font-weight:800;font-size:.8rem;
+    box-shadow:0 3px 10px rgba(0,0,0,.35);
+  }
+
+  .stage{
+    position:relative;background:#0a0f0e;border-radius:16px;overflow:hidden;
+    aspect-ratio:16/10;display:grid;place-items:center;
+  }
+  @media(max-width:560px){.stage{aspect-ratio:4/5}}
+  .stage video#remoteVideo{width:100%;height:100%;object-fit:contain;display:none;background:#0a0f0e}
+  .stage video#remoteVideo.show{display:block}
+  .stage-empty{color:#b9cdc7;text-align:center;padding:28px;max-width:24rem}
+  .stage-empty b{color:#fff;display:block;font-size:1.05rem;margin-bottom:6px}
+  .stage-empty p{margin:0;font-size:.92rem}
+  .stage-label{
+    position:absolute;top:12px;left:12px;background:rgba(0,0,0,.62);color:#fff;
+    border-radius:999px;padding:6px 13px;font-size:.8rem;font-weight:700;display:none;z-index:3;
+  }
+  .stage-label.show{display:block}
+  #localVideo{
+    position:absolute;right:12px;bottom:12px;width:26%;max-width:150px;aspect-ratio:3/4;
+    object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.7);display:none;z-index:3;background:#000;
+  }
+  #localVideo.show{display:block}
+  .ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  @media(min-width:720px){.ctrl-grid{grid-template-columns:repeat(4,1fr)}}
+  .ctrl{
+    border:1.5px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:16px;padding:16px 10px;font-weight:800;min-height:76px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:.92rem;
+  }
+  .ctrl svg{color:var(--teal)}
+  .ctrl[aria-pressed="true"]{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+  .ctrl[aria-pressed="true"] svg{color:var(--red)}
+  .note{font-size:.88rem;color:var(--muted);margin:12px 0 0}
+
+  .chatlog{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;margin-bottom:12px}
+  .chatlog:empty{display:none}
+  .bubble{max-width:82%;padding:10px 14px;border-radius:16px;font-size:.94rem;background:var(--surface2);align-self:flex-start;border-bottom-left-radius:5px}
+  .bubble.me{background:var(--teal);color:#fff;align-self:flex-end;border-bottom-left-radius:16px;border-bottom-right-radius:5px}
+  @media (prefers-color-scheme: dark){.bubble.me{color:#06231d}}
+  .chat-row{display:flex;gap:9px}
+  .chat-row input{flex:1}
+  .chat-row button{width:auto;flex:none;padding:14px 22px}
+
+  /* ---------- modal & toast ---------- */
+  .overlay{
+    display:none;position:fixed;inset:0;background:rgba(5,18,15,.55);z-index:100;
+    align-items:flex-end;justify-content:center;padding:16px;
+    padding-bottom:max(16px,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .overlay.show{display:flex}
+  @media(min-width:640px){.overlay{align-items:center}}
+  .modal{background:var(--surface);border-radius:22px;padding:26px;max-width:430px;width:100%;box-shadow:var(--shadow)}
+  .modal h3{margin:0 0 8px;font-size:1.25rem}
+  .modal p{margin:0 0 20px;color:var(--muted)}
+  #toast{
+    position:fixed;left:50%;transform:translate(-50%,20px);bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--ink);color:var(--bg);padding:13px 20px;border-radius:999px;
+    font-weight:700;font-size:.92rem;opacity:0;pointer-events:none;transition:.25s;z-index:120;
+    max-width:calc(100vw - 32px);text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  footer{margin-top:44px;color:var(--muted);font-size:.88rem;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="statusbar" role="status" aria-live="polite">
+  <div class="statusbar-in">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Not sharing<small>Nothing is being shared right now</small></span>
+    <button class="stop-top" id="stopAllTop" type="button">Stop all</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ================= HOME ================= -->
+  <div id="homeView">
+    <div class="hero">
+      <div>
+        <h1>Two phones, connected <span class="accent">with permission.</span></h1>
+        <p class="lead">Saath links two phones so family can share live location, show their screen for help, and talk on a video call. Both people agree first, both can see when sharing is on, and either person can stop it instantly.</p>
+        <ul class="promise">
+          <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b6b5e" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>No hidden mode</li>
+          <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b6b5e" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>Both sides agree</li>
+          <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b6b5e" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>Stop in one tap</li>
+          <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b6b5e" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>Nothing stored</li>
+        </ul>
+      </div>
+      <div class="phones" aria-hidden="true">
+        <div class="phone a">
+          <div class="notch"></div>
+          <div class="who">Mummy&rsquo;s phone</div>
+          <div class="screenbox">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            Sharing screen<br/>for help
+          </div>
+          <div class="bar">SHARING ON &middot; STOP</div>
+        </div>
+        <div class="linkdots">&harr;</div>
+        <div class="phone b">
+          <div class="notch"></div>
+          <div class="who">Your phone</div>
+          <div class="mapbox"><span class="pin p1"></span><span class="pin p2"></span></div>
+          <div class="bar ok">1.2 km away &middot; just now</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <!-- Pairing -->
+      <div class="card" id="pairCard">
+        <h2>Connect two phones</h2>
+        <p class="sub">One person creates a room and shares the 6-digit code. The other person enters it. Both of you confirm before anything is shared.</p>
+
+        <label class="f" for="nameInput">Your name</label>
+        <input type="text" id="nameInput" placeholder="e.g. Rahul" autocomplete="name" maxlength="30" />
+
+        <label class="consent" for="consentCheck">
+          <input type="checkbox" id="consentCheck" />
+          <span>I agree to connect with the other person.
+            <small>I will choose what to share — location, screen or camera — and I can stop anytime. The other person sees the same choices.</small>
+          </span>
+        </label>
+
+        <div class="msg err" id="pairError" role="alert"></div>
+        <div class="msg info" id="pairInfo" role="status"></div>
+
+        <div id="createArea">
+          <button class="btn mt" id="createBtn" type="button">Create a room &amp; get my code</button>
+        </div>
+
+        <div class="codebox" id="codeBox">
+          <div style="font-weight:700;color:var(--muted);font-size:.88rem">YOUR ROOM CODE — TELL IT TO THE OTHER PERSON</div>
+          <div class="digits" id="roomCode">------</div>
+          <div class="waiting"><span class="spin"></span><span id="waitingText">Waiting for the other phone to join&hellip;</span></div>
+          <div class="btn-row mt">
+            <button class="btn secondary" id="copyCodeBtn" type="button">Copy code</button>
+            <button class="btn ghost" id="cancelRoomBtn" type="button">Cancel room</button>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:14px;margin:22px 0 4px" aria-hidden="true">
+          <hr style="flex:1;border:0;border-top:1px solid var(--line)" />
+          <span style="color:var(--muted);font-weight:700;font-size:.85rem">OR JOIN WITH A CODE</span>
+          <hr style="flex:1;border:0;border-top:1px solid var(--line)" />
+        </div>
+
+        <label class="f" for="joinCodeInput">6-digit code from the other phone</label>
+        <input type="tel" class="code" id="joinCodeInput" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+        <button class="btn secondary mt" id="joinBtn" type="button">Join room</button>
+
+        <button class="btn ghost mt" id="previewBtn" type="button">Preview the session screen (no connection)</button>
+      </div>
+
+      <!-- How it works -->
+      <div class="card">
+        <h2>How it works</h2>
+        <p class="sub">No account, no password, nothing to install. Both phones just open Saath in the browser.</p>
+        <ol class="steps">
+          <li><span class="n">1</span><div><b>Agree &amp; pair</b><span>One phone creates a 6-digit code, the other enters it. The first person accepts the connection by name.</span></div></li>
+          <li><span class="n">2</span><div><b>Choose what to share</b><span>Location, screen or camera — each one is a separate switch, off until you turn it on. The other person cannot turn yours on.</span></div></li>
+          <li><span class="n">3</span><div><b>See it, stop it</b><span>While anything is shared, a red &ldquo;Sharing ON&rdquo; bar stays on screen on both phones. One tap on Stop ends it immediately.</span></div></li>
+          <li><span class="n">4</span><div><b>Close the tab, it&rsquo;s over</b><span>The connection lives only while both pages are open. Closing the tab ends the session completely.</span></div></li>
+        </ol>
+        <div class="msg good show" style="margin-top:18px">
+          A free public relay (PeerJS) only introduces the two phones to each other. After that, location, screen and call travel directly phone-to-phone — nothing is recorded or stored on any server.
+        </div>
+      </div>
+    </div>
+
+    <section class="block">
+      <h2>Made for families</h2>
+      <p>Saath is for people who trust each other and want to stay close — openly, never secretly.</p>
+      <div class="uses">
+        <div class="use">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></div>
+          <h3>Parents &amp; kids, safely home</h3>
+          <p>A child shares live location on the way back from school or tuition, and turns it off at home. Parents see distance and how fresh the location is.</p>
+        </div>
+        <div class="use">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.5 2.9c0 3.7-3.5 6.9-8.5 10.9z"/></svg></div>
+          <h3>Partners, with full consent</h3>
+          <p>Share location on a late-night journey or a video call when you miss each other. Both of you always know, and either of you can pause sharing anytime — no questions built into the app.</p>
+        </div>
+        <div class="use">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+          <h3>Help parents with their phone</h3>
+          <p>Mummy or Papa shares their screen — or points the camera at the problem — and you guide them step by step on a call, instead of guessing over the phone.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="card">
+        <h2>Our privacy promise</h2>
+        <p class="sub">Plain words, no fine print.</p>
+        <ul class="privacy">
+          <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg><div><b>Never secret.</b> <span>There is no hidden mode. If sharing is on, a red bar says so on the sharer&rsquo;s phone the whole time.</span></div></li>
+          <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg><div><b>You control your own phone.</b> <span>Nobody can switch on your location, screen or camera from the other side. Only your own tap starts sharing.</span></div></li>
+          <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg><div><b>Nothing is stored.</b> <span>No account, no history, no recordings. Data moves directly between the two phones and disappears when you stop.</span></div></li>
+          <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg><div><b>Stop means stop.</b> <span>One tap ends all sharing instantly. Closing the tab ends the whole session.</span></div></li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>Saath works best when both phones have internet and keep this page open. Screen sharing works on laptops and some Android browsers; on phones that block it, camera sharing is offered instead.</footer>
+  </div>
+
+  <!-- ================= SESSION ================= -->
+  <div id="sessionView">
+    <div class="session-head">
+      <div class="avatar" id="partnerAvatar">?</div>
+      <div style="flex:1;min-width:180px">
+        <h2 id="partnerName">Connected</h2>
+        <p id="connState">Connected phone-to-phone</p>
+      </div>
+      <span class="preview-tag" id="previewTag">PREVIEW — NOT CONNECTED</span>
+    </div>
+
+    <div class="share-banner" id="shareBanner">
+      <b id="shareBannerText">You are sharing. The other person can see it now.</b>
+      <button type="button" id="bannerStopBtn">Stop</button>
+    </div>
+
+    <div class="grid two">
+      <!-- Location -->
+      <div class="card">
+        <h3>Live location</h3>
+        <p class="sub" id="locSub">Off. Turn it on to show where you are on the shared map. Only you can turn yours on.</p>
+        <div id="map" aria-label="Shared location map"></div>
+        <div class="loc-meta">
+          <div class="stat"><small>Distance apart</small><b id="distanceEl">—</b></div>
+          <div class="stat"><small>Your location</small><b id="myLocTime">Not sharing</b></div>
+          <div class="stat"><small id="partnerLocLabel">Their location</small><b id="partnerLocTime">Not sharing</b></div>
+        </div>
+        <div class="msg err" id="locError" role="alert"></div>
+        <button class="btn mt toggle-btn" id="locToggleBtn" type="button" aria-pressed="false">Share my location</button>
+      </div>
+
+      <!-- Screen / call -->
+      <div class="card">
+        <h3>Screen, camera &amp; call</h3>
+        <p class="sub">Show your screen for help, share your camera, or talk face to face.</p>
+        <div class="stage">
+          <video id="remoteVideo" autoplay playsinline></video>
+          <div class="stage-empty" id="stageEmpty">
+            <b>Nothing on screen yet</b>
+            <p>When the other person shares their screen or camera, or a call connects, it appears here live.</p>
+          </div>
+          <span class="stage-label" id="stageLabel"></span>
+          <video id="localVideo" autoplay playsinline muted></video>
+        </div>
+        <div class="ctrl-grid">
+          <button class="ctrl" id="screenBtn" type="button" aria-pressed="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            <span id="screenBtnText">Share screen</span>
+          </button>
+          <button class="ctrl" id="cameraBtn" type="button" aria-pressed="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span id="cameraBtnText">Share camera</span>
+          </button>
+          <button class="ctrl" id="videoCallBtn" type="button" aria-pressed="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <span id="videoCallText">Video call</span>
+          </button>
+          <button class="ctrl" id="voiceCallBtn" type="button" aria-pressed="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/></svg>
+            <span id="voiceCallText">Voice call</span>
+          </button>
+        </div>
+        <div class="msg info" id="mediaInfo" role="status"></div>
+        <p class="note" id="screenNote"></p>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <!-- Chat -->
+      <div class="card">
+        <h3>Quick messages</h3>
+        <p class="sub">Small notes while you share — &ldquo;I reached&rdquo;, &ldquo;tap the green button&rdquo;.</p>
+        <div class="chatlog" id="chatLog" aria-live="polite"></div>
+        <div class="chat-row">
+          <input type="text" id="chatInput" placeholder="Type a message…" maxlength="300" />
+          <button class="btn" id="chatSendBtn" type="button">Send</button>
+        </div>
+      </div>
+
+      <!-- Safety controls -->
+      <div class="card">
+        <h3>You are in control</h3>
+        <p class="sub" id="controlSub">Sharing stops the moment you tap. Disconnecting ends the session for both phones.</p>
+        <div class="btn-row">
+          <button class="btn danger" id="stopAllBtn" type="button">Stop all sharing</button>
+          <button class="btn secondary" id="disconnectBtn" type="button">Disconnect</button>
+        </div>
+        <p class="note">Closing this tab also ends everything. Saath keeps no history of locations, screens or calls.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Incoming connection -->
+<div class="overlay" id="acceptOverlay" role="dialog" aria-modal="true" aria-labelledby="acceptTitle">
+  <div class="modal">
+    <h3 id="acceptTitle">Someone wants to connect</h3>
+    <p id="acceptText">Accept only if this is the person you gave your code to.</p>
+    <div class="btn-row">
+      <button class="btn" id="acceptBtn" type="button">Yes, connect</button>
+      <button class="btn secondary" id="declineBtn" type="button">No</button>
+    </div>
+  </div>
+</div>
+
+<!-- Incoming call -->
+<div class="overlay" id="callOverlay" role="dialog" aria-modal="true" aria-labelledby="callTitle">
+  <div class="modal">
+    <h3 id="callTitle">Incoming call</h3>
+    <p id="callText">Answer to start talking.</p>
+    <div class="btn-row">
+      <button class="btn" id="answerBtn" type="button">Answer</button>
+      <button class="btn danger" id="rejectBtn" type="button">Decline</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  var state = {
+    myName: "", partnerName: "", role: null, code: "",
+    peer: null, conn: null, connected: false, preview: false,
+    pendingConn: null, joinTimer: null, createRetries: 0,
+    sharingLocation: false, watchId: null, myPos: null, partnerPos: null,
+    lastLocSent: 0,
+    media: null,          // {kind:'screen'|'camera'|'video'|'voice', call, stream, outgoing}
+    incomingCall: null,
+    map: null, myMarker: null, partnerMarker: null
+  };
+
+  /* ---------------- helpers ---------------- */
+  var toastTimer = null;
+  function toast(text){
+    var t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3400);
+  }
+  function showMsg(id, text){
+    var el = $(id);
+    if(!text){ el.classList.remove("show"); el.textContent = ""; return; }
+    el.textContent = text; el.classList.add("show");
+  }
+  function esc(s){
+    return String(s||"").replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function ago(ts){
+    if(!ts) return "Not sharing";
+    var s = Math.max(0, Math.round((Date.now()-ts)/1000));
+    if(s < 5) return "Just now";
+    if(s < 60) return s + " sec ago";
+    var m = Math.round(s/60);
+    if(m < 60) return m + " min ago";
+    return Math.round(m/60) + " hr ago";
+  }
+  function haversine(a, b){
+    var R = 6371000, rad = Math.PI/180;
+    var dLat = (b.lat-a.lat)*rad, dLng = (b.lng-a.lng)*rad;
+    var h = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+  function fmtDistance(m){
+    if(m < 1000) return Math.round(m) + " m";
+    return (m/1000).toFixed(m < 10000 ? 1 : 0) + " km";
+  }
+  function send(obj){
+    if(state.conn && state.conn.open){
+      try{ state.conn.send(JSON.stringify(obj)); }catch(e){}
+    }
+  }
+
+  /* ---------------- status bar / sharing indicators ---------------- */
+  function refreshStatus(){
+    var dot = $("statusDot"), txt = $("statusText"), stop = $("stopAllTop");
+    var sharing = [];
+    if(state.sharingLocation) sharing.push("location");
+    if(state.media && state.media.outgoing && state.media.kind === "screen") sharing.push("your screen");
+    if(state.media && state.media.outgoing && state.media.kind === "camera") sharing.push("your camera");
+    if(state.media && (state.media.kind === "video" || state.media.kind === "voice")) sharing.push("a call");
+    var viewing = state.media && !state.media.outgoing &&
+                  (state.media.kind === "screen" || state.media.kind === "camera");
+
+    if(sharing.length){
+      dot.className = "dot on";
+      txt.innerHTML = "Sharing ON — " + esc(sharing.join(", ")) +
+        "<small>" + esc(state.partnerName || "The other person") + " can see this now. Tap Stop all to end it.</small>";
+      stop.classList.add("show");
+    } else if(viewing){
+      dot.className = "dot on";
+      txt.innerHTML = esc(state.partnerName || "Partner") + " is sharing with you" +
+        "<small>They chose to show you this. They can stop anytime.</small>";
+      stop.classList.add("show");
+    } else if(state.connected){
+      dot.className = "dot linked";
+      txt.innerHTML = "Connected to " + esc(state.partnerName || "partner") +
+        "<small>Nothing is being shared right now</small>";
+      stop.classList.remove("show");
+    } else if(state.preview){
+      dot.className = "dot linked";
+      txt.innerHTML = "Preview mode<small>Not connected to anyone — nothing is shared</small>";
+      stop.classList.remove("show");
+    } else {
+      dot.className = "dot";
+      txt.innerHTML = "Not sharing<small>Nothing is being shared right now</small>";
+      stop.classList.remove("show");
+    }
+
+    /* red banner inside session */
+    var banner = $("shareBanner");
+    if(state.media && state.media.outgoing && state.media.kind === "screen"){
+      $("shareBannerText").textContent = "You are sharing your screen — " + (state.partnerName||"the other person") + " can see it live.";
+      banner.classList.add("show");
+    } else if(state.media && state.media.outgoing && state.media.kind === "camera"){
+      $("shareBannerText").textContent = "You are sharing your camera — " + (state.partnerName||"the other person") + " can see it live.";
+      banner.classList.add("show");
+    } else if(state.sharingLocation){
+      $("shareBannerText").textContent = "You are sharing your live location with " + (state.partnerName||"the other person") + ".";
+      banner.classList.add("show");
+    } else {
+      banner.classList.remove("show");
+    }
+
+    /* control buttons pressed state */
+    setPressed("screenBtn", !!(state.media && state.media.outgoing && state.media.kind === "screen"));
+    setPressed("cameraBtn", !!(state.media && state.media.outgoing && state.media.kind === "camera"));
+    setPressed("videoCallBtn", !!(state.media && state.media.kind === "video"));
+    setPressed("voiceCallBtn", !!(state.media && state.media.kind === "voice"));
+    $("screenBtnText").textContent = (state.media && state.media.outgoing && state.media.kind === "screen") ? "Stop screen" : "Share screen";
+    $("cameraBtnText").textContent = (state.media && state.media.outgoing && state.media.kind === "camera") ? "Stop camera" : "Share camera";
+    $("videoCallText").textContent = (state.media && state.media.kind === "video") ? "End call" : "Video call";
+    $("voiceCallText").textContent = (state.media && state.media.kind === "voice") ? "End call" : "Voice call";
+  }
+  function setPressed(id, on){ $(id).setAttribute("aria-pressed", on ? "true" : "false"); }
+
+  /* ---------------- validation ---------------- */
+  function validateBasics(){
+    var name = $("nameInput").value.trim();
+    if(!name){
+      showMsg("pairError", "Please write your name first, so the other person knows who is connecting.");
+      $("nameInput").focus(); return null;
+    }
+    if(!$("consentCheck").checked){
+      showMsg("pairError", "Please tick the agreement box. Saath only connects people who both agree.");
+      $("consentCheck").focus(); return null;
+    }
+    showMsg("pairError", "");
+    state.myName = name.slice(0, 30);
+    return state.myName;
+  }
+  function peerAvailable(){
+    if(typeof Peer === "undefined"){
+      showMsg("pairError", "The connection service could not load. Check your internet and reload this page.");
+      return false;
+    }
+    return true;
+  }
+  function randomCode(){
+    return String(Math.floor(100000 + Math.random()*900000));
+  }
+  function peerIdFor(code){ return "saath-fam-" + code; }
+
+  /* ---------------- create room ---------------- */
+  function createRoom(){
+    if(!validateBasics() || !peerAvailable()) return;
+    cleanupPeer();
+    state.role = "host"; state.createRetries = 0;
+    tryCreate();
+  }
+  function tryCreate(){
+    state.code = randomCode();
+    showMsg("pairInfo", "Creating your room…");
+    $("createBtn").disabled = true; $("joinBtn").disabled = true;
+    var peer = new Peer(peerIdFor(state.code), { debug: 0 });
+    state.peer = peer;
+    peer.on("open", function(){
+      showMsg("pairInfo", "");
+      $("roomCode").textContent = state.code;
+      $("codeBox").classList.add("show");
+      $("createArea").style.display = "none";
+      $("waitingText").textContent = "Waiting for the other phone to join…";
+    });
+    peer.on("connection", function(conn){ onIncomingConnection(conn); });
+    peer.on("call", function(call){ onIncomingCall(call); });
+    peer.on("error", function(err){
+      if(err && err.type === "unavailable-id" && state.createRetries < 6){
+        state.createRetries++;
+        try{ peer.destroy(); }catch(e){}
+        tryCreate();
+        return;
+      }
+      showMsg("pairInfo", "");
+      showMsg("pairError", friendlyPeerError(err));
+      resetPairingUI();
+    });
+    peer.on("disconnected", function(){
+      if(!state.connected) showMsg("pairInfo", "Connection to the relay dropped. If this stays, cancel and create a new room.");
+    });
+  }
+  function friendlyPeerError(err){
+    var t = err && err.type;
+    if(t === "peer-unavailable") return "That code was not found. Check the 6 digits, and make sure the other phone still has its room open.";
+    if(t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed")
+      return "Could not reach the connection service. Check your internet and try again.";
+    if(t === "browser-incompatible") return "This browser cannot make phone-to-phone connections. Please try Chrome.";
+    return "Something went wrong while connecting. Please try again.";
+  }
+  function resetPairingUI(){
+    $("createBtn").disabled = false; $("joinBtn").disabled = false;
+    $("codeBox").classList.remove("show");
+    $("createArea").style.display = "";
+  }
+
+  function onIncomingConnection(conn){
+    if(state.connected || state.pendingConn){
+      conn.on("open", function(){
+        try{ conn.send(JSON.stringify({type:"declined", reason:"busy"})); }catch(e){}
+        setTimeout(function(){ try{ conn.close(); }catch(e){} }, 400);
+      });
+      return;
+    }
+    state.pendingConn = conn;
+    conn.on("open", function(){ /* wait for join-request */ });
+    conn.on("data", function(raw){
+      var msg = parseMsg(raw);
+      if(msg && msg.type === "join-request"){
+        state.partnerName = String(msg.name || "Someone").slice(0,30);
+        $("acceptText").textContent = state.partnerName + " entered your code and wants to connect. Accept only if this is the person you gave your code to. Nothing is shared until you each turn sharing on.";
+        $("acceptOverlay").classList.add("show");
+      } else if(state.connected){
+        handleData(msg);
+      }
+    });
+    conn.on("close", function(){
+      if(state.pendingConn === conn && !state.connected){
+        state.pendingConn = null;
+        $("acceptOverlay").classList.remove("show");
+      }
+      if(state.connected) onPartnerGone();
+    });
+    conn.on("error", function(){});
+  }
+
+  $("acceptBtn").addEventListener("click", function(){
+    var conn = state.pendingConn;
+    $("acceptOverlay").classList.remove("show");
+    if(!conn) return;
+    state.conn = conn; state.pendingConn = null; state.connected = true;
+    send({type:"accepted", name: state.myName});
+    enterSession();
+    toast("Connected to " + state.partnerName);
+  });
+  $("declineBtn").addEventListener("click", function(){
+    var conn = state.pendingConn;
+    $("acceptOverlay").classList.remove("show");
+    state.pendingConn = null;
+    if(conn){
+      try{ conn.send(JSON.stringify({type:"declined"})); }catch(e){}
+      setTimeout(function(){ try{ conn.close(); }catch(e){} }, 400);
+    }
+    toast("Connection declined. Your room is still open.");
+  });
+
+  /* ---------------- join room ---------------- */
+  function joinRoom(){
+    if(!validateBasics() || !peerAvailable()) return;
+    var code = $("joinCodeInput").value.replace(/\D/g, "");
+    if(code.length !== 6){
+      showMsg("pairError", "Enter the full 6-digit code from the other phone.");
+      $("joinCodeInput").focus(); return;
+    }
+    cleanupPeer();
+    state.role = "guest"; state.code = code;
+    showMsg("pairInfo", "Connecting to room " + code + "… keep this page open.");
+    $("createBtn").disabled = true; $("joinBtn").disabled = true;
+
+    var peer = new Peer({ debug: 0 });
+    state.peer = peer;
+    peer.on("open", function(){
+      var conn = peer.connect(peerIdFor(code), { reliable: true, metadata: { name: state.myName } });
+      state.conn = conn;
+      conn.on("open", function(){
+        send({type:"join-request", name: state.myName});
+        showMsg("pairInfo", "Code accepted. Waiting for the other person to confirm the connection…");
+        clearTimeout(state.joinTimer);
+        state.joinTimer = setTimeout(function(){
+          if(!state.connected){
+            showMsg("pairInfo", "");
+            showMsg("pairError", "No answer from the other phone. Ask them to keep Saath open and tap “Yes, connect”, then try again.");
+            cleanupPeer(); resetPairingUI();
+          }
+        }, 45000);
+      });
+      conn.on("data", function(raw){
+        var msg = parseMsg(raw);
+        if(!msg) return;
+        if(msg.type === "accepted" && !state.connected){
+          clearTimeout(state.joinTimer);
+          state.partnerName = String(msg.name || "Partner").slice(0,30);
+          state.connected = true;
+          showMsg("pairInfo", "");
+          enterSession();
+          toast("Connected to " + state.partnerName);
+        } else if(msg.type === "declined" && !state.connected){
+          clearTimeout(state.joinTimer);
+          showMsg("pairInfo", "");
+          showMsg("pairError", msg.reason === "busy"
+            ? "That room already has two phones connected."
+            : "The other person declined the connection.");
+          cleanupPeer(); resetPairingUI();
+        } else if(state.connected){
+          handleData(msg);
+        }
+      });
+      conn.on("close", function(){ if(state.connected) onPartnerGone(); });
+      conn.on("error", function(){});
+    });
+    peer.on("call", function(call){ onIncomingCall(call); });
+    peer.on("error", function(err){
+      if(state.connected) return;
+      clearTimeout(state.joinTimer);
+      showMsg("pairInfo", "");
+      showMsg("pairError", friendlyPeerError(err));
+      cleanupPeer(); resetPairingUI();
+    });
+  }
+
+  function parseMsg(raw){
+    try{ return typeof raw === "string" ? JSON.parse(raw) : raw; }catch(e){ return null; }
+  }
+
+  /* ---------------- session ---------------- */
+  function enterSession(){
+    $("homeView").classList.add("hide");
+    $("sessionView").classList.add("show");
+    $("previewTag").classList.toggle("show", state.preview);
+    $("partnerName").textContent = state.preview ? "Session preview" : state.partnerName;
+    $("partnerAvatar").textContent = (state.preview ? "S" : (state.partnerName || "?").charAt(0)).toUpperCase();
+    $("connState").textContent = state.preview
+      ? "This is how the session looks. Connect with a code to use it for real."
+      : "Connected phone-to-phone · room " + state.code;
+    $("partnerLocLabel").textContent = (state.preview ? "Their" : state.partnerName + "'s") + " location";
+    var dis = state.preview;
+    ["screenBtn","cameraBtn","videoCallBtn","voiceCallBtn","chatSendBtn"].forEach(function(id){ $(id).disabled = dis; });
+    $("chatInput").disabled = dis;
+    $("disconnectBtn").textContent = state.preview ? "Exit preview" : "Disconnect";
+    initMap();
+    setTimeout(function(){ if(state.map) state.map.invalidateSize(); }, 250);
+    window.scrollTo(0, 0);
+    refreshStatus();
+  }
+  function exitToHome(){
+    stopAllSharing(false);
+    cleanupPeer();
+    state.connected = false; state.preview = false;
+    state.partnerName = ""; state.partnerPos = null; state.myPos = null;
+    if(state.myMarker && state.map){ state.map.removeLayer(state.myMarker); state.myMarker = null; }
+    if(state.partnerMarker && state.map){ state.map.removeLayer(state.partnerMarker); state.partnerMarker = null; }
+    $("chatLog").innerHTML = "";
+    $("sessionView").classList.remove("show");
+    $("homeView").classList.remove("hide");
+    resetPairingUI();
+    updateLocationUI();
+    refreshStatus();
+    window.scrollTo(0, 0);
+  }
+  function onPartnerGone(){
+    if(!state.connected) return;
+    state.connected = false;
+    stopMedia(false);
+    if(state.sharingLocation) stopLocation(false);
+    state.partnerPos = null; updateLocationUI();
+    $("connState").textContent = "The other phone disconnected. Go back and pair again to reconnect.";
+    toast((state.partnerName || "The other person") + " disconnected");
+    refreshStatus();
+  }
+  function cleanupPeer(){
+    clearTimeout(state.joinTimer);
+    if(state.conn){ try{ state.conn.close(); }catch(e){} state.conn = null; }
+    if(state.pendingConn){ try{ state.pendingConn.close(); }catch(e){} state.pendingConn = null; }
+    if(state.peer){ try{ state.peer.destroy(); }catch(e){} state.peer = null; }
+  }
+
+  /* ---------------- data messages ---------------- */
+  function handleData(msg){
+    if(!msg || !msg.type) return;
+    if(msg.type === "location"){
+      state.partnerPos = { lat: msg.lat, lng: msg.lng, acc: msg.acc, ts: msg.ts || Date.now() };
+      updateLocationUI();
+    } else if(msg.type === "location-off"){
+      state.partnerPos = null;
+      updateLocationUI();
+      toast(state.partnerName + " stopped sharing location");
+    } else if(msg.type === "chat"){
+      addBubble(String(msg.text || "").slice(0,300), false);
+    } else if(msg.type === "stop-all"){
+      toast(state.partnerName + " stopped all sharing");
+    } else if(msg.type === "bye"){
+      onPartnerGone();
+    }
+  }
+
+  /* ---------------- map & location ---------------- */
+  function initMap(){
+    if(state.map || typeof L === "undefined") return;
+    state.map = L.map("map", { zoomControl: true }).setView([20.5937, 78.9629], 5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(state.map);
+  }
+  function markerIcon(color, label){
+    return L.divIcon({
+      className: "",
+      html: '<div class="marker-dot" style="background:' + color + '">' + esc(label) + "</div>",
+      iconSize: [30,30], iconAnchor: [15,15]
+    });
+  }
+  function updateLocationUI(){
+    $("myLocTime").textContent = state.sharingLocation && state.myPos ? ago(state.myPos.ts) : "Not sharing";
+    $("partnerLocTime").textContent = state.partnerPos ? ago(state.partnerPos.ts) : "Not sharing";
+    if(state.myPos && state.partnerPos){
+      $("distanceEl").textContent = fmtDistance(haversine(state.myPos, state.partnerPos));
+    } else {
+      $("distanceEl").textContent = "—";
+    }
+    if(!state.map || typeof L === "undefined") return;
+    if(state.myPos){
+      var ll = [state.myPos.lat, state.myPos.lng];
+      if(!state.myMarker){
+        state.myMarker = L.marker(ll, { icon: markerIcon("#0b6b5e", "You".charAt(0)) }).addTo(state.map)
+          .bindPopup("You");
+      } else state.myMarker.setLatLng(ll);
+    }
+    if(state.partnerPos){
+      var pll = [state.partnerPos.lat, state.partnerPos.lng];
+      if(!state.partnerMarker){
+        state.partnerMarker = L.marker(pll, { icon: markerIcon("#b54708", (state.partnerName||"?").charAt(0).toUpperCase()) }).addTo(state.map)
+          .bindPopup(esc(state.partnerName || "Partner"));
+      } else state.partnerMarker.setLatLng(pll);
+    } else if(state.partnerMarker){
+      state.map.removeLayer(state.partnerMarker); state.partnerMarker = null;
+    }
+    var pts = [];
+    if(state.myPos) pts.push([state.myPos.lat, state.myPos.lng]);
+    if(state.partnerPos) pts.push([state.partnerPos.lat, state.partnerPos.lng]);
+    if(pts.length === 2) state.map.fitBounds(pts, { padding: [46,46], maxZoom: 16 });
+    else if(pts.length === 1) state.map.setView(pts[0], Math.max(state.map.getZoom(), 14));
+  }
+  setInterval(function(){
+    if($("sessionView").classList.contains("show")){
+      $("myLocTime").textContent = state.sharingLocation && state.myPos ? ago(state.myPos.ts) : "Not sharing";
+      $("partnerLocTime").textContent = state.partnerPos ? ago(state.partnerPos.ts) : "Not sharing";
+    }
+  }, 5000);
+
+  function toggleLocation(){
+    if(state.sharingLocation || state.watchId !== null) stopLocation(true);
+    else startLocation();
+  }
+  function startLocation(){
+    if(state.watchId !== null) return;
+    showMsg("locError", "");
+    if(!("geolocation" in navigator)){
+      showMsg("locError", "This browser does not support location. Try Chrome on the phone.");
+      return;
+    }
+    $("locToggleBtn").textContent = "Starting location…";
+    state.watchId = navigator.geolocation.watchPosition(
+      function(pos){
+        var first = !state.sharingLocation;
+        state.sharingLocation = true;
+        state.myPos = {
+          lat: pos.coords.latitude, lng: pos.coords.longitude,
+          acc: pos.coords.accuracy, ts: Date.now()
+        };
+        $("locToggleBtn").textContent = "Stop sharing my location";
+        setPressed("locToggleBtn", true);
+        $("locSub").textContent = state.preview
+          ? "Preview: your own location on the map. In a real session the other person would see this too."
+          : "On — " + state.partnerName + " can see you on the map. Tap stop anytime.";
+        var now = Date.now();
+        if(!state.preview && (first || now - state.lastLocSent > 3000)){
+          state.lastLocSent = now;
+          send({type:"location", lat: state.myPos.lat, lng: state.myPos.lng, acc: state.myPos.acc, ts: state.myPos.ts});
+        }
+        updateLocationUI();
+        refreshStatus();
+        if(first) toast(state.preview ? "Showing your location (preview)" : "Location sharing ON");
+      },
+      function(err){
+        if(state.sharingLocation && err.code === 3) return; /* keep watching after a slow fix */
+        if(state.watchId !== null){ navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
+        state.sharingLocation = false;
+        $("locToggleBtn").textContent = "Share my location";
+        setPressed("locToggleBtn", false);
+        if(err.code === 1){
+          showMsg("locError", "Location permission was denied. Allow location for this site in your browser settings, then tap Share again. Nothing was shared.");
+        } else if(err.code === 2){
+          showMsg("locError", "Your phone could not find its location. Turn on GPS/location in phone settings and try again.");
+        } else {
+          showMsg("locError", "Location is taking too long. Move near a window or outdoors and try again.");
+        }
+        refreshStatus();
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+    );
+  }
+  function stopLocation(notify){
+    if(state.watchId !== null){ navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
+    var was = state.sharingLocation;
+    state.sharingLocation = false;
+    $("locToggleBtn").textContent = "Share my location";
+    setPressed("locToggleBtn", false);
+    $("locSub").textContent = "Off. Turn it on to show where you are on the shared map. Only you can turn yours on.";
+    if(notify && was && !state.preview) send({type:"location-off"});
+    updateLocationUI();
+    refreshStatus();
+    if(was) toast("Location sharing stopped");
+  }
+
+  /* ---------------- screen / camera / calls ---------------- */
+  function partnerPeerId(){
+    if(state.role === "host"){
+      return state.conn ? state.conn.peer : null;
+    }
+    return peerIdFor(state.code);
+  }
+  function showRemoteStream(stream, label){
+    var v = $("remoteVideo");
+    v.srcObject = stream;
+    v.classList.add("show");
+    $("stageEmpty").style.display = "none";
+    $("stageLabel").textContent = label;
+    $("stageLabel").classList.add("show");
+    var p = v.play(); if(p && p.catch) p.catch(function(){});
+  }
+  function clearStage(){
+    var v = $("remoteVideo");
+    v.srcObject = null; v.classList.remove("show");
+    $("stageEmpty").style.display = "";
+    $("stageLabel").classList.remove("show");
+    var lv = $("localVideo");
+    lv.srcObject = null; lv.classList.remove("show");
+  }
+  function showLocalPreview(stream){
+    var lv = $("localVideo");
+    lv.srcObject = stream; lv.classList.add("show");
+    var p = lv.play(); if(p && p.catch) p.catch(function(){});
+  }
+
+  function startOutgoingMedia(kind, stream){
+    var target = partnerPeerId();
+    if(!target || !state.peer){
+      stopTracks(stream);
+      showMsg("mediaInfo", "You are not connected to the other phone anymore. Pair again first.");
+      return;
+    }
+    var call = state.peer.call(target, stream, { metadata: { kind: kind, name: state.myName } });
+    state.media = { kind: kind, call: call, stream: stream, outgoing: true };
+    if(kind === "video" || kind === "voice") showLocalPreview(stream);
+    else if(kind === "camera") showLocalPreview(stream);
+    call.on("stream", function(remote){
+      showRemoteStream(remote, labelFor(kind, false));
+    });
+    call.on("close", function(){ endMedia(kind, false); });
+    call.on("error", function(){
+      showMsg("mediaInfo", "The connection for this " + kindWord(kind) + " dropped. You can try again.");
+      endMedia(kind, false);
+    });
+    refreshStatus();
+  }
+  function kindWord(kind){
+    return kind === "screen" ? "screen share" : kind === "camera" ? "camera share" : "call";
+  }
+  function labelFor(kind, mine){
+    var who = mine ? "You" : (state.partnerName || "Partner");
+    if(kind === "screen") return who + (mine ? " are" : " is") + " sharing screen";
+    if(kind === "camera") return who + (mine ? " are" : " is") + " sharing camera";
+    if(kind === "voice") return "Voice call with " + (state.partnerName || "partner");
+    return "Video call with " + (state.partnerName || "partner");
+  }
+  function stopTracks(stream){
+    if(stream) stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} });
+  }
+  function endMedia(kind, silent){
+    if(!state.media) return;
+    if(kind && state.media.kind !== kind) return;
+    var was = state.media;
+    state.media = null;
+    stopTracks(was.stream);
+    clearStage();
+    refreshStatus();
+    if(!silent) toast(kindWord(was.kind).replace(/^./, function(c){return c.toUpperCase();}) + " ended");
+  }
+  function stopMedia(notifyPartner){
+    if(state.incomingCall){
+      try{ state.incomingCall.close(); }catch(e){}
+      state.incomingCall = null;
+      $("callOverlay").classList.remove("show");
+    }
+    if(!state.media) return;
+    var call = state.media.call;
+    endMedia(null, true);
+    if(call){ try{ call.close(); }catch(e){} }
+  }
+
+  function mediaBusyCheck(kind){
+    if(state.media){
+      if(state.media.kind === kind && state.media.outgoing && (kind === "screen" || kind === "camera")){
+        stopMedia(true); toast("Sharing stopped"); return true;
+      }
+      if((kind === "video" || kind === "voice") && state.media.kind === kind){
+        stopMedia(true); toast("Call ended"); return true;
+      }
+      showMsg("mediaInfo", "Stop the current " + kindWord(state.media.kind) + " first, then start this one.");
+      return true;
+    }
+    showMsg("mediaInfo", "");
+    return false;
+  }
+
+  function shareScreen(){
+    if(mediaBusyCheck("screen")) return;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+      showMsg("mediaInfo", "This phone's browser cannot share the full screen — Android Chrome blocks it for websites. Use “Share camera” instead: point the camera at what you want to show. On a laptop, screen sharing works fully.");
+      return;
+    }
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+      .then(function(stream){
+        startOutgoingMedia("screen", stream);
+        toast("Screen sharing ON — " + state.partnerName + " can see your screen");
+        stream.getVideoTracks().forEach(function(t){
+          t.addEventListener("ended", function(){ stopMedia(true); });
+        });
+      })
+      .catch(function(err){
+        if(err && err.name === "NotAllowedError"){
+          showMsg("mediaInfo", "Screen sharing was cancelled or blocked. Nothing was shared. On many Android phones the browser blocks screen capture — “Share camera” works instead.");
+        } else {
+          showMsg("mediaInfo", "Screen sharing could not start on this device. Try “Share camera” instead.");
+        }
+      });
+  }
+  function shareCamera(){
+    if(mediaBusyCheck("camera")) return;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showMsg("mediaInfo", "This browser cannot use the camera. Try Chrome.");
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      .catch(function(){ return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); })
+      .then(function(stream){
+        startOutgoingMedia("camera", stream);
+        toast("Camera sharing ON — " + state.partnerName + " can see your camera");
+      })
+      .catch(function(){
+        showMsg("mediaInfo", "Camera permission was denied. Allow camera for this site in browser settings, then try again. Nothing was shared.");
+      });
+  }
+  function startCall(kind){
+    if(mediaBusyCheck(kind)) return;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showMsg("mediaInfo", "This browser cannot make calls. Try Chrome.");
+      return;
+    }
+    var constraints = kind === "video"
+      ? { video: { facingMode: "user" }, audio: true }
+      : { video: false, audio: true };
+    navigator.mediaDevices.getUserMedia(constraints)
+      .then(function(stream){
+        startOutgoingMedia(kind, stream);
+        showMsg("mediaInfo", "Calling " + state.partnerName + "… they need to tap Answer.");
+      })
+      .catch(function(){
+        showMsg("mediaInfo", "Microphone" + (kind === "video" ? "/camera" : "") + " permission was denied. Allow it in browser settings to call. Nothing was shared.");
+      });
+  }
+
+  function onIncomingCall(call){
+    var meta = call.metadata || {};
+    var kind = meta.kind || "video";
+    if(state.media){
+      try{ call.close(); }catch(e){}
+      return;
+    }
+    if(kind === "screen" || kind === "camera"){
+      /* The sharer chose to share; viewer just watches. */
+      state.media = { kind: kind, call: call, stream: null, outgoing: false };
+      call.answer();
+      call.on("stream", function(remote){
+        showRemoteStream(remote, labelFor(kind, false));
+        toast(state.partnerName + " is sharing their " + kind + " with you");
+        refreshStatus();
+      });
+      call.on("close", function(){ endMedia(kind, false); });
+      call.on("error", function(){ endMedia(kind, true); });
+      refreshStatus();
+      return;
+    }
+    /* voice / video call: ask first */
+    state.incomingCall = call;
+    $("callTitle").textContent = (kind === "video" ? "Video call" : "Voice call") + " from " + (state.partnerName || meta.name || "partner");
+    $("callText").textContent = "Answer to start talking. Your " + (kind === "video" ? "camera and microphone" : "microphone") + " will turn on only if you answer.";
+    $("callOverlay").classList.add("show");
+    call.on("close", function(){
+      if(state.incomingCall === call){
+        state.incomingCall = null;
+        $("callOverlay").classList.remove("show");
+      }
+    });
+  }
+  $("answerBtn").addEventListener("click", function(){
+    var call = state.incomingCall;
+    $("callOverlay").classList.remove("show");
+    if(!call) return;
+    var kind = (call.metadata && call.metadata.kind) || "video";
+    var constraints = kind === "video"
+      ? { video: { facingMode: "user" }, audio: true }
+      : { video: false, audio: true };
+    navigator.mediaDevices.getUserMedia(constraints)
+      .then(function(stream){
+        state.incomingCall = null;
+        state.media = { kind: kind, call: call, stream: stream, outgoing: false };
+        if(kind === "video") showLocalPreview(stream);
+        call.answer(stream);
+        call.on("stream", function(remote){
+          showRemoteStream(remote, labelFor(kind, false));
+          showMsg("mediaInfo", "");
+        });
+        call.on("close", function(){ endMedia(kind, false); });
+        call.on("error", function(){ endMedia(kind, true); });
+        refreshStatus();
+      })
+      .catch(function(){
+        showMsg("mediaInfo", "Could not turn on your microphone" + (kind === "video" ? "/camera" : "") + ". Check browser permissions.");
+        try{ call.close(); }catch(e){}
+        state.incomingCall = null;
+      });
+  });
+  $("rejectBtn").addEventListener("click", function(){
+    var call = state.incomingCall;
+    $("callOverlay").classList.remove("show");
+    state.incomingCall = null;
+    if(call){ try{ call.close(); }catch(e){} }
+    toast("Call declined");
+  });
+
+  /* ---------------- stop all / disconnect ---------------- */
+  function stopAllSharing(notify){
+    var had = state.sharingLocation || !!state.media;
+    if(state.sharingLocation) stopLocation(notify);
+    stopMedia(notify);
+    if(notify && had && !state.preview) send({type:"stop-all"});
+    refreshStatus();
+    if(had) toast("All sharing stopped");
+    else toast("Nothing is being shared");
+  }
+
+  /* ---------------- chat ---------------- */
+  function addBubble(text, mine){
+    if(!text) return;
+    var d = document.createElement("div");
+    d.className = "bubble" + (mine ? " me" : "");
+    d.textContent = text;
+    $("chatLog").appendChild(d);
+    $("chatLog").scrollTop = $("chatLog").scrollHeight;
+  }
+  function sendChat(){
+    var text = $("chatInput").value.trim();
+    if(!text || state.preview) return;
+    send({type:"chat", text: text});
+    addBubble(text, true);
+    $("chatInput").value = "";
+  }
+
+  /* ---------------- wire up ---------------- */
+  $("createBtn").addEventListener("click", createRoom);
+  $("joinBtn").addEventListener("click", joinRoom);
+  $("joinCodeInput").addEventListener("input", function(){
+    this.value = this.value.replace(/\D/g, "").slice(0,6);
+  });
+  $("joinCodeInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter") joinRoom();
+  });
+  $("copyCodeBtn").addEventListener("click", function(){
+    var code = state.code;
+    function done(){ toast("Code " + code + " copied — send it to the other person"); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(code).then(done).catch(function(){ fallbackCopy(); });
+    } else fallbackCopy();
+    function fallbackCopy(){
+      var ta = document.createElement("textarea");
+      ta.value = code; document.body.appendChild(ta);
+      ta.select();
+      try{ document.execCommand("copy"); done(); }
+      catch(e){ toast("Your code is " + code); }
+      document.body.removeChild(ta);
+    }
+  });
+  $("cancelRoomBtn").addEventListener("click", function(){
+    cleanupPeer(); resetPairingUI();
+    showMsg("pairInfo", "Room cancelled. The code no longer works.");
+    toast("Room cancelled");
+  });
+  $("previewBtn").addEventListener("click", function(){
+    state.preview = true; state.connected = false;
+    enterSession();
+  });
+
+  $("locToggleBtn").addEventListener("click", toggleLocation);
+  $("screenBtn").addEventListener("click", shareScreen);
+  $("cameraBtn").addEventListener("click", shareCamera);
+  $("videoCallBtn").addEventListener("click", function(){ startCall("video"); });
+  $("voiceCallBtn").addEventListener("click", function(){ startCall("voice"); });
+  $("chatSendBtn").addEventListener("click", sendChat);
+  $("chatInput").addEventListener("keydown", function(e){ if(e.key === "Enter") sendChat(); });
+  $("stopAllBtn").addEventListener("click", function(){ stopAllSharing(true); });
+  $("stopAllTop").addEventListener("click", function(){ stopAllSharing(true); });
+  $("bannerStopBtn").addEventListener("click", function(){ stopAllSharing(true); });
+  $("disconnectBtn").addEventListener("click", function(){
+    if(!state.preview) send({type:"bye"});
+    exitToHome();
+    toast("Session ended. Nothing was stored.");
+  });
+
+  /* screen-share support note */
+  (function(){
+    var ua = navigator.userAgent || "";
+    var isAndroid = /Android/i.test(ua);
+    var hasDisplay = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    if(isAndroid && !hasDisplay){
+      $("screenNote").textContent = "Note for Android phones: Chrome does not allow websites to capture the full screen. Use “Share camera” here, or open Saath on a laptop for full screen sharing.";
+    } else if(!hasDisplay){
+      $("screenNote").textContent = "Note: this browser cannot capture the screen. “Share camera” works instead; laptops support full screen sharing.";
+    } else {
+      $("screenNote").textContent = "Screen sharing asks your browser for permission first, and the red sharing bar stays visible until you stop.";
+    }
+  })();
+
+  /* prefill code from ?code=123456 if present */
+  (function(){
+    try{
+      var m = /[?&]code=(\d{6})/.exec(window.location.search || "");
+      if(m) $("joinCodeInput").value = m[1];
+    }catch(e){}
+  })();
+
+  window.addEventListener("beforeunload", function(){
+    try{ send({type:"bye"}); }catch(e){}
+    stopTracks(state.media && state.media.stream);
+  });
+
+  refreshStatus();
+})();
+</script>
+</body>
+</html>
